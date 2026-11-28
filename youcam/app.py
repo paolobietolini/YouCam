@@ -440,7 +440,7 @@ class YouCamApp(QObject):
             return
         box = QMessageBox(QMessageBox.Icon.Warning, "YouCam", "Recording stopped")
         box.setInformativeText(message)
-        box.setAttribute(box.WidgetAttribute.WA_DeleteOnClose)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         box.open()
         box.raise_()
         self._message = box
@@ -449,7 +449,7 @@ class YouCamApp(QObject):
         box = QMessageBox(QMessageBox.Icon.NoIcon, "How to Use YouCam", "Your camera, without the window.")
         box.setInformativeText(HELP)
         box.addButton("Got It", QMessageBox.ButtonRole.AcceptRole)
-        box.setAttribute(box.WidgetAttribute.WA_DeleteOnClose)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         box.open()
         self._message = box
 

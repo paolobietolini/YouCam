@@ -248,6 +248,86 @@ class TrayTests(AppTestCase):
         restyle.assert_not_called()
 
 
+class EveryActionTests(AppTestCase):
+    """Run each handler once: a mistake in one only shows when it is used."""
+
+    def setUp(self):
+        super().setUp()
+        import sys
+        from unittest import mock
+        self.errors = []                # PyQt reports exceptions in handlers here
+        patches = [mock.patch.object(sys, "excepthook", lambda *e: self.errors.append(e[1])),
+                   mock.patch("youcam.system.show_in_folder"),
+                   mock.patch("youcam.system.open_sound_settings")]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def dialogs(self):
+        from PyQt6.QtWidgets import QMessageBox
+        return [w for w in QApplication.topLevelWidgets() if isinstance(w, QMessageBox) and w.isVisible()]
+
+    def test_every_menu_entry(self):
+        self.app.recorder.last_path = self.path
+
+        def paths(menu, prefix=()):
+            for action in menu.actions():
+                if action.menu():
+                    yield from paths(action.menu(), prefix + (action.text(),))
+                elif action.isEnabled() and action.text():
+                    yield prefix + (action.text(),)
+
+        every = [p for widgets in (True, False) for p in paths(self.app.make_menu(widgets=widgets))]
+        self.assertIn(("How to Use YouCam",), every)
+        for path in sorted(set(every), key=lambda p: (p[-1] == "Quit YouCam", p)):
+            with self.subTest(path=path):
+                menu = self.app.make_menu(widgets=path[-1] != "Input Level and Gain…")
+                for title in path[:-1]:
+                    menu = find(menu, title).menu()
+                find(menu, path[-1]).trigger()
+                pump()
+                self.app.region_picker.cancel()
+                pump()
+                for box in self.dialogs():
+                    box.close()
+                # Back to the state the list of entries was made in.
+                if self.app.panel.isVisible():
+                    self.app.toggle_panel()
+                if not self.app.visible:
+                    self.app.toggle_visibility()
+                self.assertEqual(self.errors, [])
+
+    def test_help_dialog_opens(self):
+        self.app.show_help()
+        pump()
+        self.assertEqual([b.text() for b in self.dialogs()], ["Your camera, without the window."])
+        self.dialogs()[0].close()
+
+    def test_recording_error_dialog_opens(self):
+        self.app.preview = False
+        self.addCleanup(setattr, self.app, "preview", True)
+        self.app._show_recording_error("Disk full")
+        pump()
+        self.assertEqual([b.informativeText() for b in self.dialogs()], ["Disk full"])
+        self.dialogs()[0].close()
+
+    def test_panel_buttons_tray_click_and_second_launch(self):
+        from PyQt6.QtWidgets import QSystemTrayIcon
+        self.app._panel_play()
+        self.app._panel_pause()
+        self.app._tray_activated(QSystemTrayIcon.ActivationReason.Trigger)
+        self.app.toggle_panel()
+        self.app.activate()
+        self.app.toggle_panel()
+        self.app.toggle_visibility()
+        self.app.activate()
+        self.assertTrue(self.app.camera_window.isVisible())
+        self.app.camera_window.close()
+        pump()
+        self.assertFalse(self.app.camera_window.isVisible(), "closing the window hides the camera")
+        self.assertEqual(self.errors, [])
+
+
 class AreaTests(AppTestCase):
     def test_default_is_whole_screen(self):
         self.assertEqual(self.app.area, RecordingArea.whole_screen())
