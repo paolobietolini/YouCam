@@ -4,7 +4,7 @@ import math
 import os
 from pathlib import Path
 
-from .core import RecordingArea, RecordingTarget
+from .core import RecordingArea, RecordingFailure, RecordingTarget
 from .geometry import MINIMUM_AREA, Rect
 
 
@@ -50,6 +50,17 @@ class Preferences:
             temporary.replace(path)
         except OSError as error:
             print(f"YouCam: settings could not be saved: {error}")
+
+    def recording_directory(self, default):
+        """The folder chosen for recordings, or default() if none was chosen."""
+        chosen = self.get("recordingFolder")
+        if not isinstance(chosen, str) or not chosen:
+            return default()
+        path = Path(chosen)
+        if not path.is_dir() or not os.access(path, os.W_OK | os.X_OK):
+            raise RecordingFailure(f"Movies cannot be saved in “{path}”. Reconnect that folder, "
+                                   "or choose another with Save Recordings To…")
+        return path
 
     def save_area(self, area):
         saved = {"mode": area.mode}

@@ -58,7 +58,9 @@ class RecordingController:
         if self.phase is Phase.IDLE:
             if self.last_error is not None:
                 return "Recording stopped"
-            return "Saved to Desktop" if self.last_path else "Ready to record"
+            if self.last_path is None:
+                return "Ready to record"
+            return f"Saved to {self.last_path.parent.name or self.last_path.parent}"
         return {Phase.STARTING: "Starting recording…", Phase.FINISHING: "Saving recording…",
                 Phase.RECORDING: f"Recording · {self.time_label}",
                 Phase.PAUSED: f"Paused · {self.time_label}"}[self.phase]
@@ -84,6 +86,7 @@ class RecordingController:
                 self._abandon(message)
 
         try:
+            self._directory()           # fail before asking to share the screen
             self._capture = self._capture_factory(target)
             self._capture.open(ready, failed)
         except Exception as error:

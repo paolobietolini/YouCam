@@ -6,8 +6,8 @@ import unittest
 from array import array
 from pathlib import Path
 
-from youcam.core import (AudioLevel, RecordingArea, RecordingPhase, RecordingTarget, RecordingTimeline,
-                         ScreenInfo, apply_gain, crop_margins, next_path)
+from youcam.core import (AudioLevel, RecordingArea, RecordingFailure, RecordingPhase, RecordingTarget,
+                         RecordingTimeline, ScreenInfo, apply_gain, crop_margins, next_path)
 from youcam.geometry import Rect
 from youcam.preferences import Preferences
 
@@ -115,6 +115,34 @@ class PreferencesTests(unittest.TestCase):
     def test_values_survive_reload(self):
         Preferences(self.path).set("shape", "square")
         self.assertEqual(Preferences(self.path).get("shape"), "square")
+
+    def test_recordings_go_to_the_default_folder_until_one_is_chosen(self):
+        default = self.path.parent
+        for saved in [None, "", 7]:
+            prefs = Preferences(self.path)
+            prefs.set("recordingFolder", saved)
+            self.assertEqual(prefs.recording_directory(lambda: default), default)
+
+    def test_chosen_recording_folder_is_remembered(self):
+        chosen = self.path.parent / "movies"
+        chosen.mkdir(parents=True)
+        Preferences(self.path).set("recordingFolder", str(chosen))
+        self.assertEqual(Preferences(self.path).recording_directory(self.fail), chosen)
+
+    def test_unusable_recording_folder_is_an_error_not_a_fallback(self):
+        folder = self.path.parent
+        folder.mkdir(parents=True)
+        (folder / "a-file").write_text("")
+        locked = folder / "locked"
+        locked.mkdir(mode=0o500)
+        prefs = Preferences(self.path)
+        for chosen in [folder / "unplugged", folder / "a-file", locked]:
+            with self.subTest(chosen=chosen.name):
+                prefs.set("recordingFolder", str(chosen))
+                with self.assertRaisesRegex(RecordingFailure, chosen.name):
+                    prefs.recording_directory(self.fail)
+                self.assertEqual(prefs.get("recordingFolder"), str(chosen))
+        self.assertFalse((folder / "unplugged").exists())
 
     def test_corrupt_file_is_ignored(self):
         self.path.parent.mkdir()

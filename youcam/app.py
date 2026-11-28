@@ -3,10 +3,11 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QStandardPaths, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon, QKeySequence
-from PyQt6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon, QWidgetAction
+from PyQt6.QtWidgets import (QApplication, QDialog, QFileDialog, QMenu, QMessageBox, QSystemTrayIcon,
+                             QWidgetAction)
 
 from . import geometry, system
-from .core import RecordingArea, RecordingPhase as Phase, RecordingTarget, ScreenInfo
+from .core import RecordingArea, RecordingFailure, RecordingPhase as Phase, RecordingTarget, ScreenInfo
 from .geometry import CameraShape, Rect
 from .hotkeys import GlobalShortcuts
 from .kwin import WindowPolicy
@@ -29,7 +30,7 @@ HELP = """Drag the camera to move it. Scroll to resize. Right-click the camera o
 
 Your recording area is remembered across restarts. Choose Select Area and drag a rectangle to prepare a region. The surrounding screen stays dimmed; your selected area stays clear. Drag the white corner dots to fine-tune the area before recording. Choose Whole Screen to remove the dimming.
 
-Start Recording when ready; the first time, the system asks which screen to share. Movies are saved automatically to your Desktop. Ctrl+Alt+Meta+R starts/stops; Ctrl+Alt+Meta+P pauses/resumes.
+Start Recording when ready; the first time, the system asks which screen to share. Movies are saved automatically to your Desktop, or to the folder you pick with Save Recordings To. Ctrl+Alt+Meta+R starts/stops; Ctrl+Alt+Meta+P pauses/resumes.
 
 Audio Input selects the microphone and offers an input-level slider and live meter.
 
@@ -72,7 +73,7 @@ class YouCamApp(QObject):
         self.recorder = RecordingController(
             writer, self.audio,
             lambda target: ScreenCapture(preferences, target, self.screens()),
-            desktop_directory)
+            lambda: preferences.recording_directory(desktop_directory))
         self.region_picker = RegionPicker()
         self.area_overlay = AreaOverlay()
         self.area = RecordingArea.whole_screen()
@@ -87,6 +88,7 @@ class YouCamApp(QObject):
         self._tray_status = None
         self._tray_icon = None
         self._tray_tooltip = None
+        self._folder_dialog = None
         self._quitting = False
         self._closed = False
         self._tick = QTimer(self, interval=250)
@@ -435,6 +437,33 @@ class YouCamApp(QObject):
             self.audio.monitor("panel", True)
         self._update_ui()
 
+    def choose_recording_folder(self):
+        if self.recorder.phase.busy:
+            return
+        if self._folder_dialog is None:
+            try:
+                current = self.preferences.recording_directory(desktop_directory)
+            except RecordingFailure:
+                current = desktop_directory()
+            dialog = QFileDialog(None, "Save Recordings To", str(current))
+            dialog.setFileMode(QFileDialog.FileMode.Directory)
+            dialog.setOption(QFileDialog.Option.ShowDirsOnly)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.finished.connect(self._folder_dialog_closed)
+            self._folder_dialog = dialog
+        else:
+            # The desktop draws this dialog, so raising it has no effect: show it afresh.
+            self._folder_dialog.hide()
+        self._folder_dialog.show()
+        self._folder_dialog.raise_()
+        self._folder_dialog.activateWindow()
+
+    def _folder_dialog_closed(self, result):
+        dialog, self._folder_dialog = self._folder_dialog, None
+        # A recording started meanwhile keeps the folder it began with.
+        if result == QDialog.DialogCode.Accepted.value and not self.recorder.phase.busy:
+            self.preferences.set("recordingFolder", dialog.selectedFiles()[0])
+
     def _show_recording_error(self, message):
         if self._quitting or self.preview:
             return
@@ -583,6 +612,7 @@ class YouCamApp(QObject):
                 self.recorder.toggle_pause)
         self.make_area_menu(self._submenu(
             menu, "Recording Area", not phase.busy and not self.region_picker.is_selecting))
+        add(menu, "Save Recordings To…", self.choose_recording_folder, enabled=not phase.busy)
         add(menu, "Hide Recording Panel" if self.panel and self.panel.isVisible()
             else "Show Recording Panel", self.toggle_panel)
         if self.hotkeys and not self.hotkeys.available:

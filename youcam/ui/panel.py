@@ -202,7 +202,8 @@ class RecordingControls(QWidget):
         self.area_button.setToolTip(f"{area_name} — " + (
             "Stop recording to change the area" if phase.busy else "Choose the recording area"))
         self.area_button.setEnabled(not phase.busy and not selecting)
-        self.status.setText(status)
+        self.status.setText(self.status.fontMetrics().elidedText(
+            status, Qt.TextElideMode.ElideMiddle, self.status.width()))
         self.status.setToolTip(status)
         color = (f"color: {RED.name()};" if phase is Phase.RECORDING
                  else "color: #ff9f0a;" if phase is Phase.PAUSED else SECONDARY)

@@ -290,6 +290,8 @@ class EveryActionTests(AppTestCase):
                 pump()
                 for box in self.dialogs():
                     box.close()
+                if self.app._folder_dialog is not None:
+                    self.app._folder_dialog.reject()
                 # Back to the state the list of entries was made in.
                 if self.app.panel.isVisible():
                     self.app.toggle_panel()
@@ -326,6 +328,70 @@ class EveryActionTests(AppTestCase):
         pump()
         self.assertFalse(self.app.camera_window.isVisible(), "closing the window hides the camera")
         self.assertEqual(self.errors, [])
+
+
+class RecordingFolderTests(AppTestCase):
+    def choose(self):
+        find(self.app.make_menu(), "Save Recordings To…").trigger()
+        pump()
+        return self.app._folder_dialog
+
+    def test_choosing_a_folder_is_saved_and_reopens_there(self):
+        chosen = self.path.parent / "movies"
+        chosen.mkdir()
+        dialog = self.choose()
+        self.assertTrue(dialog.isVisible())
+        dialog.setDirectory(str(chosen))
+        dialog.accept()
+        pump()
+        self.assertEqual(Preferences(self.path).get("recordingFolder"), str(chosen))
+        dialog = self.choose()
+        self.assertEqual(Path(dialog.directory().absolutePath()), chosen)
+        dialog.reject()
+
+    def test_cancel_keeps_the_previous_choice(self):
+        dialog = self.choose()
+        dialog.setDirectory(str(self.path.parent))
+        dialog.reject()
+        pump()
+        self.assertIsNone(self.app.preferences.get("recordingFolder"))
+
+    def test_asking_twice_brings_the_same_dialog_back(self):
+        from unittest import mock
+        first = self.choose()
+        with mock.patch.object(first, "show", wraps=first.show) as shown:
+            self.assertIs(self.choose(), first)
+        shown.assert_called_once()
+        self.assertTrue(first.isVisible())
+        first.reject()
+
+    def test_recording_uses_the_chosen_folder(self):
+        errors = []
+        self.app.recorder.on_error = errors.append
+        self.app.recorder._capture_factory = lambda target: self.fail("asked to share the screen")
+        self.app.preferences.set("recordingFolder", str(self.path.parent / "unplugged"))
+        self.app.recorder.start(self.app.selected_target)
+        self.assertEqual((self.app.recorder.phase, len(errors)), (Phase.IDLE, 1))
+        self.assertIn("unplugged", errors[0])
+
+    def test_long_folder_name_is_shortened_in_the_panel(self):
+        folder = "Screen recordings from the quarterly planning workshops"
+        self.app.recorder.last_path = self.path.parent / folder / "movie.mov"
+        self.app._update_ui()
+        status = self.app.panel.controls.status
+        self.assertIn("…", status.text())
+        self.assertLessEqual(status.fontMetrics().horizontalAdvance(status.text()), status.width())
+        self.assertEqual(status.toolTip(), f"Saved to {folder}")
+
+    def test_locked_while_recording(self):
+        dialog = self.choose()
+        self.app.recorder.phase = Phase.RECORDING
+        self.addCleanup(setattr, self.app.recorder, "phase", Phase.IDLE)
+        self.assertFalse(find(self.app.make_menu(), "Save Recordings To…").isEnabled())
+        dialog.setDirectory(str(self.path.parent))
+        dialog.accept()
+        pump()
+        self.assertIsNone(self.app.preferences.get("recordingFolder"))
 
 
 class AreaTests(AppTestCase):

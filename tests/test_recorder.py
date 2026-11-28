@@ -92,7 +92,7 @@ class RecorderTests(unittest.TestCase):
         self.finish_jobs()
         self.assertEqual(done, [True, True])
         self.assertEqual(self.recorder.phase, Phase.IDLE)
-        self.assertEqual(self.recorder.status, "Saved to Desktop")
+        self.assertEqual(self.recorder.status, f"Saved to {self.folder.name}")
         self.assertTrue(self.recorder.last_path.exists())
         self.assertTrue(self.streams.last.stopped)
         self.assertEqual([c for c in self.writer.calls if c[0] in ("pause", "resume", "finish")],
@@ -113,6 +113,15 @@ class RecorderTests(unittest.TestCase):
         self.assertTrue(self.captures[0].closed)
         self.captures[0].ready()
         self.assertEqual((self.recorder.phase, self.errors, self.writer.calls), (Phase.IDLE, [], []))
+
+    def test_unusable_folder_is_reported_before_asking_to_share_the_screen(self):
+        def missing():
+            raise RecordingFailure("The folder is not available.")
+        self.recorder._directory = missing
+        self.recorder.start(self.target)
+        self.assertEqual((self.recorder.phase, self.errors, self.captures),
+                         (Phase.IDLE, ["The folder is not available."], []))
+        self.assertEqual(self.streams.made, [])
 
     def test_user_declining_to_share_is_silent(self):
         self.recorder.start(self.target)

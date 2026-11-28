@@ -28,6 +28,7 @@ make uninstall
 - **Right-click the camera** for controls, or use the tray icon. Drag to move it; scroll to resize. Choose a circle, square or rectangle.
 - **Recording Area → Select Area…** selects a region. Drag its corner dots to adjust it before recording, or choose **Whole Screen**. Your choice is remembered.
 - **Start Recording**, **Pause / Resume** and **Stop Recording** control capture. The first time, your desktop asks which screen to share: pick the one your area is on. Movies save to `~/Desktop/YouCam-Recording-<date>-<time>.mov`.
+- **Save Recordings To…** picks another folder, which is remembered. If it is missing or read-only when you start recording, you get an error and nothing is recorded.
 - **Audio Input** selects a microphone and provides a gain slider and live level meter. System and app audio are not recorded. In the tray menu, the slider is in the recording panel.
 - **Show Recording Panel** opens optional controls. **Hide Camera** records just the screen.
 - With the camera focused: `1` `2` `3` choose the shape, `+` `-` resize, `H` hides, `Ctrl+Q` quits.
@@ -46,6 +47,7 @@ Where the desktop has no shortcuts portal (for example GNOME before version 48),
 | Keeping controls out of recordings | KDE Plasma 6.6 or later. Elsewhere the panel and menus appear if they are inside the recorded area. The tray menu is drawn by the desktop and is always recorded. |
 | Screen choice | Made in the system's screen sharing dialog. |
 | Permissions | No camera or microphone prompts. |
+| Save location | You can choose the folder; the Mac app always uses the Desktop. |
 | Movie | Same format (H.264 and AAC in `.mov`, up to 4096 pixels, 30 fps). |
 
 ## Development
